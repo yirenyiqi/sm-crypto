@@ -1,148 +1,101 @@
 # sm-crypto
 
-国密算法sm2、sm3和sm4的java版。基于js版本进行封装，无缝兼容js版公私钥加解密。
+JDK 8 及以上可用的原生 Java 国密库。公开入口对照 npm 发布包 `sm-crypto@0.5.9`，包含 SM2 加解密与签名、SM3 摘要与 HMAC、SM4 ECB 与 CBC。运行时只依赖 JDK。Node.js 用于构建时的互操作测试。
 
-> PS: js版：[https://github.com/JuneAndGreen/sm-crypto](https://github.com/JuneAndGreen/sm-crypto)
->
-> PS: 小程序版：[https://github.com/wechat-miniprogram/sm-crypto](https://github.com/wechat-miniprogram/sm-crypto)
+## Maven
 
-## 如何使用
-### 如何引入依赖
-如果需要使用已发布的版本，在`dependencies`中添加如下依赖
 ```xml
 <dependency>
-    <groupId>com.antherd</groupId>
+    <groupId>top.yryq</groupId>
     <artifactId>sm-crypto</artifactId>
-    <version>0.3.2.1</version>
+    <version>2.0.0</version>
 </dependency>
 ```
 
-## sm2
+从 GitHub Packages 获取时，在项目 POM 中声明仓库，并在 Maven `settings.xml` 中为同一 server id 配置有读取包权限的 GitHub 凭据。
 
-### 获取密钥对
+```xml
+<repositories>
+    <repository>
+        <id>github-sm-crypto</id>
+        <url>https://maven.pkg.github.com/yirenyiqi/sm-crypto</url>
+    </repository>
+</repositories>
+```
+
+## SM2
 
 ```java
-Keypair keypair = Sm2.generateKeyPairHex();
-String privateKey = keypair.getPrivateKey(); // 公钥
-String publicKey = keypair.getPublicKey(); // 私钥
+import com.antherd.smcrypto.sm2.Keypair;
+import com.antherd.smcrypto.sm2.Sm2;
+import java.util.Collections;
+
+Keypair pair = Sm2.generateKeyPairHex();
+String privateKey = pair.getPrivateKey();
+String publicKey = pair.getPublicKey();
+String compressed = Sm2.compressPublicKeyHex(publicKey);
+boolean valid = Sm2.verifyPublicKey(compressed);
+boolean same = Sm2.comparePublicKeyHex(publicKey, compressed);
+String derived = Sm2.getPublicKeyFromPrivateKey(privateKey);
+
+String encrypted = Sm2.doEncrypt("国密🧪", compressed);
+String decrypted = Sm2.doDecrypt(encrypted, privateKey);
+String binaryCipher = Sm2.doEncrypt(new byte[] {0, (byte) 255}, compressed, 0);
+int[] binary = (int[]) Sm2.doDecrypt(binaryCipher, privateKey, 0,
+        Collections.singletonMap("output", "array"));
+
+String signature = Sm2.doSignature("国密🧪", privateKey);
+boolean verified = Sm2.doVerifySignature("国密🧪", signature, publicKey);
 ```
 
-### 加密解密
-
-```java 
-// cipherMode 1 - C1C3C2，0 - C1C2C3，默认为1
-String encryptData = Sm2.doEncrypt(msg, publicKey); // 加密结果
-String decryptData = Sm2.doDecrypt(encryptData, privateKey); // 解密结果
-```
-
-### 签名验签
-
-> ps：理论上来说，只做纯签名是最快的。
+默认密文是 `C1C3C2`（模式 1），模式 0 是 `C1C2C3`。C1 省略 `04` 前缀。默认签名使用 SM3 杂凑，身份串为 `1234567812345678`。验签历史的未杂凑签名时，显式传 `hash=false`。签名和验签接受与 JS 同名的 `der`、`hash` 和 `userId` 选项，签名还接受 `publicKey` 和 `pointPool`。点池使用可修改的列表，每次从末尾取出一个点。签名临时点只能使用一次。
 
 ```java
-// 纯签名 + 生成椭圆曲线点
-String sigValueHex = Sm2.doSignature(msg, privateKey); // 签名
-boolean verifyResult = Sm2.doVerifySignature(msg, sigValueHex, publicKey); // 验签结果
-
-// 使用预生成点池优化性能（推荐）
-SignatureOptions signatureOptions2 = new SignatureOptions();
-signatureOptions2.setPointPool(PointPoolManager.getDefaultPool()); // 使用默认点池，显著提升签名速度
-String sigValueHex2 = Sm2.doSignature(msg, privateKey, signatureOptions2);
-
-// 或手动创建点池
-Queue<Point> pointPool = new LinkedList(Arrays.asList(Sm2.getPoint(), Sm2.getPoint(), Sm2.getPoint(), Sm2.getPoint()));
-SignatureOptions signatureOptions3 = new SignatureOptions();
-signatureOptions3.setPointPool(pointPool);
-String sigValueHex2 = Sm2.doSignature(msg, privateKey, signatureOptions2);
-boolean verifyResult2 = Sm2.doVerifySignature(msg, sigValueHex2, publicKey); // 验签结果
-
-// 纯签名 + 生成椭圆曲线点 + der编解码
-SignatureOptions signatureOptions3 = new SignatureOptions();
-signatureOptions3.setDer(true);
-String sigValueHex3 = Sm2.doSignature(msg, privateKey, signatureOptions3); // 签名
-boolean verifyResult3 = Sm2.doVerifySignature(msg, sigValueHex3, publicKey, signatureOptions3); // 验签结果
-
-// 纯签名 + 生成椭圆曲线点 + sm3杂凑
-SignatureOptions signatureOptions4 = new SignatureOptions();
-signatureOptions4.setHash(true);
-String sigValueHex4 = Sm2.doSignature(msg, privateKey, signatureOptions4); // 签名
-boolean verifyResult4 = Sm2.doVerifySignature(msg, sigValueHex4, publicKey, signatureOptions4); // 验签结果
-
-// 纯签名 + 生成椭圆曲线点 + sm3杂凑（不做公钥推导）
-SignatureOptions signatureOptions5 = new SignatureOptions();
-signatureOptions5.setHash(true);
-signatureOptions5.setPublicKey(publicKey); // 传入公钥的话，可以去掉sm3杂凑中推导公钥的过程，速度会比纯签名 + 生成椭圆曲线点 + sm3杂凑快
-String sigValueHex5 = Sm2.doSignature(msg, privateKey, signatureOptions5); // 签名
-boolean verifyResult5 = Sm2.doVerifySignature(msg, sigValueHex5, publicKey, signatureOptions5); // 验签结果
-
-// 纯签名 + 生成椭圆曲线点 + sm3杂凑 + 不做公钥推 + 添加 userId（长度小于 8192）
-// 默认 userId 值为 1234567812345678
-SignatureOptions signatureOptions6 = new SignatureOptions();
-signatureOptions6.setHash(true);
-signatureOptions6.setPublicKey(publicKey);
-signatureOptions6.setUserId("testUserId");
-String sigValueHex6 = Sm2.doSignature(msg, privateKey, signatureOptions6); // 签名
-boolean verifyResult6 = Sm2.doVerifySignature(msg, sigValueHex6, publicKey, signatureOptions6); // 验签结果
+Map<String, Object> options = new HashMap<>();
+options.put("der", true);
+options.put("userId", "业务用户");
+String derSignature = Sm2.doSignature("消息", privateKey, options);
+boolean ok = Sm2.doVerifySignature("消息", derSignature, publicKey, options);
 ```
 
-### 获取椭圆曲线点
+## SM3 和 SM4
 
 ```java
-Point point = Sm2.getPoint(); // 获取一个椭圆曲线点，可在sm2签名时传入
+import com.antherd.smcrypto.sm3.Sm3;
+import com.antherd.smcrypto.sm4.Sm4;
+import java.util.*;
+
+String digest = Sm3.sm3("abc");
+String hmac = Sm3.sm3("abc", Collections.singletonMap("key", new byte[] {1, 2, 3}));
+
+String key = "0123456789abcdeffedcba9876543210";
+String cipher = Sm4.encrypt("消息", key);
+String plain = Sm4.decrypt(cipher, key);
+
+Map<String, Object> cbc = new HashMap<>();
+cbc.put("mode", "cbc");
+cbc.put("iv", "fedcba98765432100123456789abcdef");
+cbc.put("output", "array");
+int[] ciphertext = (int[]) Sm4.encrypt(new int[] {0, 128, 255}, key, cbc);
+int[] plaintext = (int[]) Sm4.decrypt(ciphertext, key, cbc);
 ```
 
-## sm3
+SM4 默认使用 ECB 和 `pkcs#7`，也接受 `pkcs#5`、`none`、字节数组密钥和 IV。SM3 传入选项对象时会按 HMAC 处理，须提供十六进制或字节数组密钥。
 
-```java
-String hashData = Sm3.sm3("abc"); // 杂凑
+## 类型和构建
+
+JS 字符串对应 Java `String`。字节输入接受 `byte[]`、`int[]`、数字 `List` 和 `ByteBuffer` 的剩余字节。`output="array"` 返回 `int[]`，元素范围为 0–255。JS 选项对象对应 `Map<String, ?>`。已有字符串方法也接受项目原有的 `SignatureOptions`、`Sm3Options`、`Sm4Options`。历史字符串重载保留 `throws ScriptException` 声明以兼容调用代码。
+
+运行 Maven 单测与 npm 对照测试需要 Maven 3.9.x、JDK 8+ 和 Node.js 22。命令会按锁文件校验并安装 npm 参考包。
+
+```sh
+mvn -Pinterop clean verify
 ```
 
-## sm4
+发布标签会先在 JDK 8、17、21 上运行对照测试，再部署到该仓库的 GitHub Packages。维护者在 Central Portal 验证 `top.yryq`、为 Maven 的 `central` server 配置发布 token 并准备 GPG 签名密钥后，可执行：
 
-### 加密
-
-```java
-String msg = "hello world! 我是 antherd.";
-String key = "0123456789abcdeffedcba9876543210"; // 16 进制字符串，要求为 128 比特
-
-String encryptData1 = Sm4.encrypt(msg, key); // 加密，默认使用 pkcs#5 填充，输出16进制字符串
-
-Sm4Options sm4Options2 = new Sm4Options();
-sm4Options2.setPadding("none");
-String encryptData2 = Sm4.encrypt(msg, key, sm4Options2); // 加密，不使用 padding，输出16进制字符串
-
-Sm4Options sm4Options3 = new Sm4Options();
-sm4Options3.setPadding("none");
-byte[] encryptData3 = Sm4.hexToBytes(Sm4.encrypt(msg, key, sm4Options3)); // 加密，不使用 padding，输出转为字节数组
-
-Sm4Options sm4Options4 = new Sm4Options();
-sm4Options4.setMode("cbc");
-sm4Options4.setIv("fedcba98765432100123456789abcdef");
-String encryptData4 = Sm4.encrypt(msg, key, sm4Options4); // 加密，cbc 模式，输出16进制字符串
+```sh
+mvn -Pinterop,release,central clean deploy
 ```
 
-### 解密
-
-```java
-String encryptData = "0e395deb10f6e8a17e17823e1fd9bd98a1bff1df508b5b8a1efb79ec633d1bb129432ac1b74972dbe97bab04f024e89c"; // 加密后的 16 进制字符串
-String key = "0123456789abcdeffedcba9876543210"; // 16 进制字符串，要求为 128 比特
-
-String decryptData5 = Sm4.decrypt(encryptData, key); // 解密，默认使用 pkcs#5 填充，输出 utf8 字符串
-
-Sm4Options sm4Options6 = new Sm4Options();
-sm4Options6.setPadding("none");
-String decryptData6 = Sm4.decrypt(encryptData, key, sm4Options6); // 解密，不使用 padding，输出 utf8 字符串
-
-Sm4Options sm4Options7 = new Sm4Options();
-sm4Options7.setPadding("none");
-byte[] decryptData7 = Sm4.utf8ToArray(Sm4.decrypt(encryptData, key, sm4Options7)); // 解密，不使用 padding，输出转为字节数组
-
-Sm4Options sm4Options8 = new Sm4Options();
-sm4Options8.setMode("cbc");
-sm4Options8.setIv("fedcba98765432100123456789abcdef");
-String decryptData8 = Sm4.decrypt(encryptData, key, sm4Options8); // 解密，cbc 模式，输出 utf8 字符串
-```
-
-## 协议
-
-[MIT](https://github.com/antherd/sm-crypto/blob/master/LICENSE)
+方法签名、可选参数和对照测试范围见 [INTEROP.md](INTEROP.md)。上游 JS 源码来自 [JuneAndGreen/sm-crypto](https://github.com/JuneAndGreen/sm-crypto)。

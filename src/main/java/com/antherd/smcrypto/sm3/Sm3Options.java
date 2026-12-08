@@ -11,6 +11,10 @@ public class Sm3Options {
      * 密钥（用于HMAC）
      */
     private String key;
+    private String mode;
+
+    public String getMode() { return mode; }
+    public void setMode(String mode) { this.mode = mode; }
 
     public Sm3Options() {
     }

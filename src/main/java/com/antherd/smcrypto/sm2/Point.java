@@ -1,50 +1,22 @@
 package com.antherd.smcrypto.sm2;
 
-import java.io.Serializable;
-import java.util.Map;
+import java.math.BigInteger;
 
-public class Point extends Keypair implements Serializable {
+/** The ephemeral key pair and affine x coordinate returned by sm2.getPoint(). */
+public class Point extends Keypair {
+    private BigInteger k;
+    private BigInteger x1;
 
-    private Map<String, Object> k;
-    private Map<String, Object> x1;
+    public Point() {}
 
-    public Point() {
-    }
-
-    public Point(Map<String, Object> k, Map<String, Object> x1) {
-        this.k = k;
-        this.x1 = x1;
-    }
-
-    public Point(String privateKey, String publicKey, Map<String, Object> k, Map<String, Object> x1) {
+    public Point(String privateKey, String publicKey, BigInteger k, BigInteger x1) {
         super(privateKey, publicKey);
         this.k = k;
         this.x1 = x1;
     }
 
-    public Map<String, Object> getK() {
-        return k;
-    }
-
-    public void setK(Map<String, Object> k) {
-        this.k = k;
-    }
-
-    public Map<String, Object> getX1() {
-        return x1;
-    }
-
-    public void setX1(Map<String, Object> x1) {
-        this.x1 = x1;
-    }
-
-    @Override
-    public String toString() {
-        return "Point{" +
-                "privateKey=" + privateKey +
-                ", publicKey=" + publicKey +
-                ", k=" + k +
-                ", x1=" + x1 +
-                '}';
-    }
+    public BigInteger getK() { return k; }
+    public BigInteger getX1() { return x1; }
+    public void setK(BigInteger k) { this.k = k; }
+    public void setX1(BigInteger x1) { this.x1 = x1; }
 }

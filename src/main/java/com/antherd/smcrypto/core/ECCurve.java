@@ -32,7 +32,7 @@ public class ECCurve {
      * 解析16进制串为椭圆曲线点
      */
     public ECPoint decodePoint(String hex) {
-        if (hex == null || hex.length() < 2 || hex.length() % 2 != 0) {
+        if (!Hex.isByteHex(hex)) {
             return null;
         }
 

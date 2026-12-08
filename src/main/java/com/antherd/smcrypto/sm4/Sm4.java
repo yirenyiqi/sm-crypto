@@ -1,211 +1,84 @@
 package com.antherd.smcrypto.sm4;
 
-import com.antherd.smcrypto.NashornProvider;
-import com.antherd.smcrypto.Provider;
+import com.antherd.smcrypto.core.Bytes;
+import com.antherd.smcrypto.core.Hex;
+import com.antherd.smcrypto.core.SM4Engine;
 
-import javax.script.Invocable;
 import javax.script.ScriptException;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * @author geyiwei
- */
 public class Sm4 {
-    static {
-        NashornProvider.printNonNashorn();
-    }
-    private static Invocable invocable = null;
     public static SecureRandom RANDOM = new SecureRandom();
 
-    static {
-        try {
-            invocable = (Invocable) Provider.getJavaScriptEngine(Provider.SM4_CLASSPATH_RESOURCE_PATH);
-        } catch (ScriptException e) {
-            e.printStackTrace();
-        }
-    }
-
-
-    /**
-     * 随机生成一个可用的 SM4 秘钥
-     *
-     * @return SM4 秘钥
-     */
     public static String generateKeyHex() {
-        byte[] bytes = new byte[16];
-        RANDOM.nextBytes(bytes);
-        return bytesToHex(bytes);
+        byte[] key = new byte[16];
+        RANDOM.nextBytes(key);
+        return Hex.encode(key);
     }
 
-    /**
-     * 加密
-     *
-     * @param msg        明文
-     * @param key        key 16 进制字符串，要求为 128 比特
-     * @param sm4Options 加密配置
-     * @return 密文
-     * @throws ScriptException Scripting通用异常
-     */
-    public static String encrypt(String msg, String key, Sm4Options sm4Options) throws ScriptException {
-        if (msg == null || msg.trim().isEmpty()) {
-            return "";
-        }
-        String encryptData = null;
-        try {
-            encryptData = (String) invocable.invokeFunction("encrypt", msg, key, getOptionsMap(sm4Options));
-        } catch (NoSuchMethodException e) {
-            e.printStackTrace();
-        }
-        return encryptData;
-    }
+    public static String encrypt(Object msg, Object key) { return (String) encrypt(msg, key, null); }
+    public static String decrypt(Object data, Object key) { return (String) decrypt(data, key, null); }
 
-    /**
-     * 加密
-     *
-     * @param msg 明文
-     * @param key key 16 进制字符串，要求为 128 比特
-     * @return 密文
-     * @throws ScriptException Scripting通用异常
-     */
+    public static Object encrypt(Object msg, Object key, Object options) { return crypt(msg, key, options, true); }
+    public static Object decrypt(Object data, Object key, Object options) { return crypt(data, key, options, false); }
+
     public static String encrypt(String msg, String key) throws ScriptException {
-        return encrypt(msg, key, null);
+        return encrypt((Object) msg, key);
     }
 
-    /**
-     * 解密
-     *
-     * @param encryptData 密文
-     * @param key         key 16 进制字符串，要求为 128 比特
-     * @param sm4Options  加密配置
-     * @return 明文
-     * @throws ScriptException Scripting通用异常
-     */
-    public static String decrypt(String encryptData, String key, Sm4Options sm4Options) throws ScriptException {
-        if (encryptData == null || encryptData.trim().isEmpty()) {
-            return "";
+    public static String decrypt(String data, String key) throws ScriptException {
+        return decrypt((Object) data, key);
+    }
+
+    public static String encrypt(String msg, String key, Sm4Options options) throws ScriptException {
+        return (String) encrypt((Object) msg, key, options);
+    }
+
+    public static String decrypt(String data, String key, Sm4Options options) throws ScriptException {
+        return (String) decrypt((Object) data, key, options);
+    }
+
+    private static Map<?, ?> options(Object value) {
+        if (value == null) return Collections.emptyMap();
+        if (value instanceof Map) return (Map<?, ?>) value;
+        Sm4Options bean = (Sm4Options) value;
+        Map<String, String> map = new HashMap<>();
+        if (bean.getPadding() != null) map.put("padding", bean.getPadding());
+        map.put("mode", bean.getMode());
+        map.put("iv", bean.getIv());
+        return map;
+    }
+
+    private static Object crypt(Object input, Object key, Object options, boolean encrypt) {
+        Map<?, ?> opts = options(options);
+        byte[] iv = null;
+        if ("cbc".equals(opts.get("mode"))) {
+            Object value = opts.get("iv");
+            if (value == null) throw new IllegalArgumentException("iv is invalid");
+            iv = Bytes.hexOrArray(value, false);
+            if (iv.length != 16) throw new IllegalArgumentException("iv is invalid");
         }
-        String decryptData = null;
-        try {
-            decryptData = (String) invocable.invokeFunction("decrypt", encryptData, key, getOptionsMap(sm4Options));
-        } catch (NoSuchMethodException e) {
-            e.printStackTrace();
-        }
-        return decryptData;
+        byte[] keyBytes = Bytes.hexOrArray(key, false);
+        if (keyBytes.length != 16) throw new IllegalArgumentException("key is invalid");
+        byte[] data = encrypt ? Bytes.message(input, false) : Bytes.hexOrArray(input, false);
+        Object padding = opts.containsKey("padding") ? opts.get("padding") : "pkcs#7";
+        boolean padded = "pkcs#7".equals(padding) || "pkcs#5".equals(padding);
+        byte[] out = SM4Engine.crypt(data, keyBytes, iv, encrypt, padded);
+        if ("array".equals(opts.get("output"))) return Bytes.unsigned(out);
+        return encrypt ? Hex.encode(out) : Bytes.sm4Text(out);
     }
 
-    /**
-     * 解密
-     *
-     * @param encryptData 密文
-     * @param key         16 进制字符串，要求为 128 比特
-     * @return 明文
-     * @throws ScriptException Scripting通用异常
-     */
-    public static String decrypt(String encryptData, String key) throws ScriptException {
-        return decrypt(encryptData, key, null);
-    }
-
-    /**
-     * 16 进制串转字节数组
-     *
-     * @param hex 16进制字符串
-     * @return byte数组
-     */
     public static byte[] hexToBytes(String hex) {
-        int length = hex.length();
-        byte[] result;
-        if (length % 2 == 1) {
-            length++;
-            result = new byte[(length / 2)];
-            hex = "0" + hex;
-        } else {
-            result = new byte[(length / 2)];
-        }
-        int j = 0;
-        for (int i = 0; i < length; i += 2) {
-            result[j] = hexToByte(hex.substring(i, i + 2));
-            j++;
-        }
-        return result;
+        if ((hex.length() & 1) != 0) hex = "0" + hex;
+        if (!hex.isEmpty() && !Hex.isByteHex(hex)) throw new NumberFormatException("Invalid hex");
+        return Hex.decode(hex);
     }
 
-    /**
-     * 16 进制字符转字节
-     *
-     * @param hex 16进制字符 0x00到0xFF
-     * @return byte
-     */
-    private static byte hexToByte(String hex) {
-        return (byte) Integer.parseInt(hex, 16);
-    }
-
-    /**
-     * byte数组转 16 进制字符串
-     *
-     * @param bytes byte数组
-     * @return 16 进制字符串
-     */
-    public static String bytesToHex(byte[] bytes) {
-        if (bytes == null) {
-            return null;
-        }
-        StringBuilder sb = new StringBuilder();
-        for (byte aByte : bytes) {
-            String hex = Integer.toHexString(aByte & 0xFF);
-            if (hex.length() < 2) {
-                sb.append(0);
-            }
-            sb.append(hex);
-        }
-        return sb.toString();
-    }
-
-    /**
-     * utf8 串转字节数组
-     *
-     * @param str utf8 串
-     * @return byte数组
-     */
-    public static byte[] utf8ToArray(String str) {
-        return str.getBytes(StandardCharsets.UTF_8);
-    }
-
-    /**
-     * 字节数组转 utf8 串
-     *
-     * @param arr byte数组
-     * @return utf8 串
-     */
-    public static String arrayToUtf8(byte[] arr) {
-        return new String(arr, StandardCharsets.UTF_8);
-    }
-
-    /**
-     * 若sm4配置中为默认值， js调用时不添加此参数
-     *
-     * @param sm4Options 加密配置
-     * @return 加密配置Map
-     */
-    private static Map<String, Object> getOptionsMap(Sm4Options sm4Options) {
-        Map<String, Object> options = new HashMap<>();
-        if (sm4Options == null) {
-            return options;
-        }
-        String padding = sm4Options.getPadding();
-        if (padding != null && !"".equals(padding.trim())) {
-            options.put("padding", padding);
-        }
-        String mode = sm4Options.getMode();
-        if (mode != null && !"".equals(mode.trim())) {
-            options.put("mode", mode);
-        }
-        String iv = sm4Options.getIv();
-        if (iv != null && !"".equals(iv.trim())) {
-            options.put("iv", iv);
-        }
-        return options;
-    }
+    public static String bytesToHex(byte[] bytes) { return bytes == null ? null : Hex.encode(bytes); }
+    public static byte[] utf8ToArray(String str) { return str.getBytes(StandardCharsets.UTF_8); }
+    public static String arrayToUtf8(byte[] arr) { return new String(arr, StandardCharsets.UTF_8); }
 }

@@ -58,7 +58,7 @@ public class SM4Engine {
     public static String encryptEcb(String plaintext, String keyHex) {
         byte[] key = Hex.decode(keyHex);
         byte[] data = plaintext.getBytes(StandardCharsets.UTF_8);
-        byte[] encrypted = processEcb(data, key, ENCRYPT);
+        byte[] encrypted = crypt(data, key, null, true, true);
         return Hex.encode(encrypted);
     }
 
@@ -68,7 +68,7 @@ public class SM4Engine {
     public static String decryptEcb(String cipherHex, String keyHex) {
         byte[] key = Hex.decode(keyHex);
         byte[] data = Hex.decode(cipherHex);
-        byte[] decrypted = processEcb(data, key, DECRYPT);
+        byte[] decrypted = crypt(data, key, null, false, true);
         return new String(decrypted, StandardCharsets.UTF_8);
     }
 
@@ -79,7 +79,7 @@ public class SM4Engine {
         byte[] key = Hex.decode(keyHex);
         byte[] iv = Hex.decode(ivHex);
         byte[] data = plaintext.getBytes(StandardCharsets.UTF_8);
-        byte[] encrypted = processCbc(data, key, iv, ENCRYPT);
+        byte[] encrypted = crypt(data, key, iv, true, true);
         return Hex.encode(encrypted);
     }
 
@@ -90,94 +90,32 @@ public class SM4Engine {
         byte[] key = Hex.decode(keyHex);
         byte[] iv = Hex.decode(ivHex);
         byte[] data = Hex.decode(cipherHex);
-        byte[] decrypted = processCbc(data, key, iv, DECRYPT);
+        byte[] decrypted = crypt(data, key, iv, false, true);
         return new String(decrypted, StandardCharsets.UTF_8);
     }
 
-    /**
-     * ECB模式处理
-     */
-    private static byte[] processEcb(byte[] input, byte[] key, int mode) {
-        if (key.length != 16) {
-            throw new IllegalArgumentException("Key must be 128 bits (16 bytes)");
-        }
-
-        // PKCS#7填充
-        byte[] padded = mode == ENCRYPT ? pkcs7Pad(input) : input;
-
-        // 生成轮密钥
+    /** Processes complete SM4 blocks. A null IV selects ECB. */
+    public static byte[] crypt(byte[] input, byte[] key, byte[] iv, boolean encrypt, boolean padding) {
+        if (iv != null && iv.length != BLOCK_SIZE) throw new IllegalArgumentException("iv is invalid");
+        if (key.length != BLOCK_SIZE) throw new IllegalArgumentException("key is invalid");
+        byte[] data = encrypt && padding ? pkcs7Pad(input) : input;
+        byte[] output = new byte[data.length - data.length % BLOCK_SIZE];
         int[] roundKey = new int[ROUND];
-        expandKey(key, roundKey, mode);
-
-        // 分组处理
-        int blockCount = padded.length / BLOCK_SIZE;
-        byte[] output = new byte[padded.length];
-
-        for (int i = 0; i < blockCount; i++) {
-            byte[] block = new byte[BLOCK_SIZE];
-            System.arraycopy(padded, i * BLOCK_SIZE, block, 0, BLOCK_SIZE);
-
+        expandKey(key, roundKey, encrypt ? ENCRYPT : DECRYPT);
+        byte[] vector = iv;
+        for (int offset = 0; offset < output.length; offset += BLOCK_SIZE) {
+            byte[] block = Arrays.copyOfRange(data, offset, offset + BLOCK_SIZE);
+            if (encrypt && vector != null) xorBlock(block, vector);
             byte[] processed = processBlock(block, roundKey);
-            System.arraycopy(processed, 0, output, i * BLOCK_SIZE, BLOCK_SIZE);
+            if (!encrypt && vector != null) xorBlock(processed, vector);
+            System.arraycopy(processed, 0, output, offset, BLOCK_SIZE);
+            if (vector != null) vector = encrypt ? processed : block;
         }
-
-        // 解密时去除填充
-        return mode == DECRYPT ? pkcs7Unpad(output) : output;
+        return !encrypt && padding ? pkcs7Unpad(output) : output;
     }
 
-    /**
-     * CBC模式处理
-     */
-    private static byte[] processCbc(byte[] input, byte[] key, byte[] iv, int mode) {
-        if (key.length != 16) {
-            throw new IllegalArgumentException("Key must be 128 bits (16 bytes)");
-        }
-        if (iv.length != 16) {
-            throw new IllegalArgumentException("IV must be 128 bits (16 bytes)");
-        }
-
-        // PKCS#7填充
-        byte[] padded = mode == ENCRYPT ? pkcs7Pad(input) : input;
-
-        // 生成轮密钥
-        int[] roundKey = new int[ROUND];
-        expandKey(key, roundKey, mode);
-
-        // 分组处理
-        int blockCount = padded.length / BLOCK_SIZE;
-        byte[] output = new byte[padded.length];
-        byte[] lastVector = Arrays.copyOf(iv, BLOCK_SIZE);
-
-        for (int i = 0; i < blockCount; i++) {
-            byte[] block = new byte[BLOCK_SIZE];
-            System.arraycopy(padded, i * BLOCK_SIZE, block, 0, BLOCK_SIZE);
-
-            if (mode == ENCRYPT) {
-                // 加密前异或IV
-                for (int j = 0; j < BLOCK_SIZE; j++) {
-                    block[j] ^= lastVector[j];
-                }
-
-                byte[] processed = processBlock(block, roundKey);
-                System.arraycopy(processed, 0, output, i * BLOCK_SIZE, BLOCK_SIZE);
-                lastVector = processed;
-            } else {
-                // 解密
-                byte[] inputCopy = Arrays.copyOf(block, BLOCK_SIZE);
-                byte[] processed = processBlock(block, roundKey);
-
-                // 解密后异或IV
-                for (int j = 0; j < BLOCK_SIZE; j++) {
-                    processed[j] ^= lastVector[j];
-                }
-
-                System.arraycopy(processed, 0, output, i * BLOCK_SIZE, BLOCK_SIZE);
-                lastVector = inputCopy;
-            }
-        }
-
-        // 解密时去除填充
-        return mode == DECRYPT ? pkcs7Unpad(output) : output;
+    private static void xorBlock(byte[] block, byte[] vector) {
+        for (int j = 0; j < BLOCK_SIZE; j++) block[j] ^= vector[j];
     }
 
     /**
@@ -312,13 +250,13 @@ public class SM4Engine {
         int paddingLen = data[data.length - 1] & 0xff;
 
         // 验证填充
-        if (paddingLen < 1 || paddingLen > BLOCK_SIZE) {
-            throw new IllegalArgumentException("Invalid padding");
+        if (paddingLen > data.length) {
+            throw new IllegalArgumentException("padding is invalid");
         }
 
         for (int i = 1; i <= paddingLen; i++) {
             if ((data[data.length - i] & 0xff) != paddingLen) {
-                throw new IllegalArgumentException("Invalid padding");
+                throw new IllegalArgumentException("padding is invalid");
             }
         }
 

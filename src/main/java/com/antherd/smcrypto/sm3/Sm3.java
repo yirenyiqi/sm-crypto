@@ -1,77 +1,39 @@
 package com.antherd.smcrypto.sm3;
 
-import com.antherd.smcrypto.NashornProvider;
-import com.antherd.smcrypto.Provider;
+import com.antherd.smcrypto.core.Bytes;
+import com.antherd.smcrypto.core.Hex;
+import com.antherd.smcrypto.core.SM3Digest;
 
-import javax.script.Invocable;
-import javax.script.ScriptException;
-import java.util.HashMap;
 import java.util.Map;
+import javax.script.ScriptException;
 
-/**
- * @author geyiwei
- */
+/** The callable sm3(input[, options]) export. */
 public class Sm3 {
-    static {
-        NashornProvider.printNonNashorn();
-    }
-    private static Invocable invocable = null;
-
-    static {
-        try {
-            invocable = (Invocable) Provider.getJavaScriptEngine(Provider.SM3_CLASSPATH_RESOURCE_PATH);
-        } catch (ScriptException e) {
-            e.printStackTrace();
-        }
+    public static String sm3(Object input) {
+        return Hex.encode(new SM3Digest().digest(Bytes.message(input, false)));
     }
 
-    /**
-     * 杂凑
-     *
-     * @param msg 明文
-     * @param sm3Options SM3配置
-     * @return 杂凑
-     * @throws ScriptException Scripting通用异常
-     */
-    public static String sm3(String msg, Sm3Options sm3Options) throws ScriptException {
-        if (msg == null || msg.trim().isEmpty()) {
-            return "";
+    public static String sm3(Object input, Object options) {
+        if (options == null) return sm3(input);
+        Object mode;
+        Object key;
+        if (options instanceof Sm3Options) {
+            Sm3Options bean = (Sm3Options) options;
+            mode = bean.getMode();
+            key = bean.getKey();
+        } else {
+            Map<?, ?> map = (Map<?, ?>) options;
+            mode = map.get("mode");
+            key = map.get("key");
         }
-        String hashData = null;
-        try {
-            hashData = (String) invocable.invokeFunction("constructSm3", msg, getOptionsMap(sm3Options));
-        } catch (NoSuchMethodException e) {
-            e.printStackTrace();
-        }
-        return hashData;
+        if (mode != null && !"".equals(mode) && !"hmac".equals(mode)) throw new IllegalArgumentException("invalid mode");
+        if (key == null || "".equals(key)) throw new IllegalArgumentException("invalid key");
+        return Hex.encode(SM3Digest.hmac(Bytes.message(input, false), Bytes.hexOrArray(key, true)));
     }
 
-    /**
-     * 杂凑
-     *
-     * @param msg 明文
-     * @return 杂凑
-     * @throws ScriptException Scripting通用异常
-     */
-    public static String sm3(String msg) throws ScriptException {
-        return sm3(msg, null);
-    }
+    public static String sm3(String msg) throws ScriptException { return sm3((Object) msg); }
 
-    /**
-     * 若sm3配置中为默认值，js调用时不添加此参数
-     *
-     * @param sm3Options SM3配置
-     * @return SM3配置Map
-     */
-    private static Map<String, Object> getOptionsMap(Sm3Options sm3Options) {
-        Map<String, Object> options = new HashMap<>();
-        if (sm3Options == null) {
-            return options;
-        }
-        String key = sm3Options.getKey();
-        if (key != null && !"".equals(key.trim())) {
-            options.put("key", key);
-        }
-        return options;
+    public static String sm3(String msg, Sm3Options options) throws ScriptException {
+        return sm3((Object) msg, options);
     }
 }

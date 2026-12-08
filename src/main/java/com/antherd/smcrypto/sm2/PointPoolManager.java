@@ -2,7 +2,7 @@ package com.antherd.smcrypto.sm2;
 
 import javax.script.ScriptException;
 import java.util.Queue;
-import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class PointPoolManager {
     
     private static final int DEFAULT_POOL_SIZE = 100;
-    private static final Queue<Point> DEFAULT_POOL = new ConcurrentLinkedQueue<>();
+    private static final Queue<Point> DEFAULT_POOL = new ConcurrentLinkedDeque<>();
     private static final AtomicBoolean INITIALIZED = new AtomicBoolean(false);
     
     /**
@@ -60,7 +60,7 @@ public class PointPoolManager {
         if (size <= 0) {
             throw new IllegalArgumentException("Pool size must be positive");
         }
-        Queue<Point> pool = new ConcurrentLinkedQueue<>();
+        Queue<Point> pool = new ConcurrentLinkedDeque<>();
         for (int i = 0; i < size; i++) {
             pool.add(Sm2.getPoint());
         }
@@ -93,6 +93,6 @@ public class PointPoolManager {
      * @return 点池中的点数量
      */
     public static int getDefaultPoolSize() {
-        return DEFAULT_POOL.size();
+        return getDefaultPool().size();
     }
 }
