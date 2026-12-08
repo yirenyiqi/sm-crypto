@@ -53,55 +53,28 @@ public class SM2KeyPair {
         public static final BigInteger N = new BigInteger(
             "FFFFFFFEFFFFFFFFFFFFFFFFFFFFFFFF7203DF6B21C6052B53BBF40939D54123", 16);
 
-        private static ECCurve curve;
-        private static ECPoint G;
+        private static final ECCurve CURVE = new ECCurve(P, A, B);
+        private static final ECPoint BASE = new ECPoint(CURVE, CURVE.fromBigInteger(GX), CURVE.fromBigInteger(GY));
 
-        /**
-         * 获取SM2曲线
-         */
-        public static ECCurve getCurve() {
-            if (curve == null) {
-                curve = new ECCurve(P, A, B);
-            }
-            return curve;
-        }
+        public static ECCurve getCurve() { return CURVE; }
 
-        /**
-         * 获取基点G
-         */
-        public static ECPoint getG() {
-            if (G == null) {
-                ECCurve c = getCurve();
-                G = new ECPoint(c, c.fromBigInteger(GX), c.fromBigInteger(GY));
-            }
-            return G;
-        }
+        public static ECPoint getG() { return BASE; }
+
     }
 
     /**
      * 生成SM2密钥对
      */
     public static SM2KeyPair generateKeyPair() {
-        SecureRandom random = new SecureRandom();
-        BigInteger n = SM2Params.N;
+        return fromSeed(new BigInteger(256, RANDOM));
+    }
 
-        // 生成随机私钥 d ∈ [1, n-1]
-        BigInteger d;
-        do {
-            d = new BigInteger(n.bitLength(), random);
-        } while (d.compareTo(BigInteger.ONE) < 0 || d.compareTo(n) >= 0);
+    private static final SecureRandom RANDOM = new SecureRandom();
 
+    public static SM2KeyPair fromSeed(BigInteger seed) {
+        BigInteger d = seed.mod(SM2Params.N.subtract(BigInteger.ONE)).add(BigInteger.ONE);
         String privateKey = Hex.leftPad(d.toString(16), 64);
-
-        // 计算公钥 P = dG
-        ECPoint P = SM2Params.getG().multiply(d);
-        BigInteger px = P.getX().toBigInteger();
-        BigInteger py = P.getY().toBigInteger();
-
-        String publicKey = "04" + Hex.leftPad(px.toString(16), 64)
-                                + Hex.leftPad(py.toString(16), 64);
-
-        return new SM2KeyPair(privateKey, publicKey);
+        return new SM2KeyPair(privateKey, getPublicKeyFromPrivate(privateKey));
     }
 
     /**

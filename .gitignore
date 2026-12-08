@@ -33,3 +33,5 @@ build/
 /.mvn/
 /mvnw
 /mvnw.cmd
+
+/interop/node_modules/

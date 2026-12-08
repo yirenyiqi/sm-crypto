@@ -2,135 +2,104 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
-    <groupId>com.antherd</groupId>
+    <groupId>top.yryq</groupId>
     <artifactId>sm-crypto</artifactId>
-    <version>0.3.2.1</version>
-
+    <version>2.0.0</version>
     <name>sm-crypto</name>
-    <description>国密算法sm2、sm3和sm4的java版</description>
-    <url>https://github.com/antherd/sm-crypto</url>
-
+    <description>Native Java 8 implementation of the sm-crypto JavaScript API</description>
+    <url>https://github.com/yirenyiqi/sm-crypto</url>
     <licenses>
-        <license>
-            <name>MIT License</name>
-            <url>https://github.com/antherd/sm-crypto/blob/master/LICENSE</url>
-            <distribution>repo</distribution>
-        </license>
+        <license><name>MIT License</name><url>https://opensource.org/license/mit</url></license>
     </licenses>
-
-    <scm>
-        <url>https://github.com/antherd/sm-crypto</url>
-        <connection>
-            scm:git:git://github.com/antherd/sm-crypto.git
-        </connection>
-        <developerConnection>
-            scm:git:ssh://git@github.com/antherd/sm-crypto.git
-        </developerConnection>
-        <tag>HEAD</tag>
-    </scm>
-
     <developers>
-        <developer>
-            <name>geyiwei</name>
-            <email>geyiwei@outlook.com</email>
-        </developer>
+        <developer><name>geyiwei</name><email>geyiwei@outlook.com</email></developer>
     </developers>
-
+    <scm>
+        <url>https://github.com/yirenyiqi/sm-crypto</url>
+        <connection>scm:git:https://github.com/yirenyiqi/sm-crypto.git</connection>
+        <developerConnection>scm:git:ssh://git@github.com/yirenyiqi/sm-crypto.git</developerConnection>
+    </scm>
     <properties>
-        <java.version>1.8</java.version>
-        <maven.compiler.source>1.8</maven.compiler.source>
-        <maven.compiler.target>1.8</maven.compiler.target>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <maven.compiler.release>8</maven.compiler.release>
+        <project.build.outputTimestamp>2026-12-08T00:00:00Z</project.build.outputTimestamp>
     </properties>
-
     <dependencies>
         <dependency>
-            <groupId>org.openjdk.nashorn</groupId>
-            <artifactId>nashorn-core</artifactId>
-            <version>15.4</version>
+            <groupId>junit</groupId><artifactId>junit</artifactId><version>4.13.2</version><scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>junit</groupId>
-            <artifactId>junit</artifactId>
-            <version>4.13.1</version>
-            <scope>test</scope>
+            <groupId>com.google.code.gson</groupId><artifactId>gson</artifactId><version>2.11.0</version><scope>test</scope>
         </dependency>
     </dependencies>
-
-    <!-- Distribution Management and Authentication -->
-    <distributionManagement>
-        <snapshotRepository>
-            <id>sonatype-nexus-snapshots</id>
-            <url>https://s01.oss.sonatype.org/content/repositories/snapshots</url>
-        </snapshotRepository>
-        <repository>
-            <id>sonatype-nexus-staging</id>
-            <url>https://s01.oss.sonatype.org/service/local/staging/deploy/maven2/</url>
-        </repository>
-    </distributionManagement>
     <build>
         <plugins>
-            <!-- Deploy -->
             <plugin>
-                <groupId>org.sonatype.plugins</groupId>
-                <artifactId>nexus-staging-maven-plugin</artifactId>
-                <version>1.6.7</version>
-                <extensions>true</extensions>
-                <configuration>
-                    <serverId>sonatype-nexus-staging</serverId>
-                    <nexusUrl>https://s01.oss.sonatype.org/</nexusUrl>
-                    <autoReleaseAfterClose>true</autoReleaseAfterClose>
-                </configuration>
-            </plugin>
-
-            <!-- Javadoc and Sources Attachments -->
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-source-plugin</artifactId>
-                <version>2.2.1</version>
-                <executions>
-                    <execution>
-                        <id>attach-sources</id>
-                        <goals>
-                            <goal>jar-no-fork</goal>
-                        </goals>
-                    </execution>
-                </executions>
+                <groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>3.13.0</version>
             </plugin>
             <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-javadoc-plugin</artifactId>
-                <version>2.9.1</version>
-                <configuration>
-                    <javadocExecutable>${java.home}/../bin/javadoc</javadocExecutable>
-                    <additionalJOptions>
-                        <additionalJOption>-Xdoclint:none</additionalJOption>
-                    </additionalJOptions>
-                </configuration>
-                <executions>
-                    <execution>
-                        <id>attach-javadocs</id>
-                        <goals>
-                            <goal>jar</goal>
-                        </goals>
-                    </execution>
-                </executions>
+                <groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><version>3.2.5</version>
             </plugin>
-
-            <!-- GPG Signed Components -->
             <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-gpg-plugin</artifactId>
-                <version>1.5</version>
-                <executions>
-                    <execution>
-                        <id>sign-artifacts</id>
-                        <phase>verify</phase>
-                        <goals>
-                            <goal>sign</goal>
-                        </goals>
-                    </execution>
-                </executions>
+                <groupId>org.apache.maven.plugins</groupId><artifactId>maven-jar-plugin</artifactId><version>3.4.2</version>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId><artifactId>maven-deploy-plugin</artifactId><version>3.1.4</version>
             </plugin>
         </plugins>
     </build>
+    <profiles>
+        <profile>
+            <id>interop</id>
+            <build><plugins>
+                <plugin>
+                    <groupId>org.codehaus.mojo</groupId><artifactId>exec-maven-plugin</artifactId><version>3.3.0</version>
+                    <executions><execution>
+                        <id>install-npm-reference</id><phase>pre-integration-test</phase><goals><goal>exec</goal></goals>
+                        <configuration>
+                            <workingDirectory>${project.basedir}/interop</workingDirectory>
+                            <executable>npm</executable>
+                            <arguments><argument>ci</argument><argument>--ignore-scripts</argument><argument>--no-audit</argument><argument>--no-fund</argument></arguments>
+                        </configuration>
+                    </execution></executions>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId><artifactId>maven-failsafe-plugin</artifactId><version>3.2.5</version>
+                    <executions><execution><goals><goal>integration-test</goal><goal>verify</goal></goals></execution></executions>
+                </plugin>
+            </plugins></build>
+        </profile>
+        <profile>
+            <id>release</id>
+            <build><plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId><artifactId>maven-source-plugin</artifactId><version>3.3.1</version>
+                    <executions><execution><id>sources</id><goals><goal>jar-no-fork</goal></goals></execution></executions>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId><artifactId>maven-javadoc-plugin</artifactId><version>3.11.2</version>
+                    <configuration><doclint>none</doclint></configuration>
+                    <executions><execution><id>javadoc</id><goals><goal>jar</goal></goals></execution></executions>
+                </plugin>
+            </plugins></build>
+        </profile>
+        <profile>
+            <id>central</id>
+            <build><plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId><artifactId>maven-gpg-plugin</artifactId><version>3.2.7</version>
+                    <executions><execution><id>sign</id><phase>verify</phase><goals><goal>sign</goal></goals></execution></executions>
+                </plugin>
+                <plugin>
+                    <groupId>org.sonatype.central</groupId><artifactId>central-publishing-maven-plugin</artifactId><version>0.12.0</version>
+                    <extensions>true</extensions>
+                    <configuration>
+                        <publishingServerId>central</publishingServerId>
+                        <autoPublish>true</autoPublish>
+                        <waitUntil>published</waitUntil>
+                    </configuration>
+                </plugin>
+            </plugins></build>
+        </profile>
+    </profiles>
 </project>

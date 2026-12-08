@@ -2,7 +2,7 @@ package com.antherd.smcrypto.core;
 
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
+import java.security.MessageDigest;
 
 /**
  * SM2加密解密引擎
@@ -30,6 +30,11 @@ public class SM2Engine {
      * SM2加密（字节数组）
      */
     public static String encrypt(byte[] data, String publicKeyHex, int cipherMode) {
+        return encrypt(data, publicKeyHex, cipherMode, SM2KeyPair::generateKeyPair);
+    }
+
+    static String encrypt(byte[] data, String publicKeyHex, int cipherMode,
+                          java.util.function.Supplier<SM2KeyPair> ephemeral) {
         // 验证公钥
         if (!SM2KeyPair.verifyPublicKey(publicKeyHex)) {
             throw new IllegalArgumentException("Invalid public key");
@@ -39,7 +44,7 @@ public class SM2Engine {
         ECPoint publicKey = curve.decodePoint(publicKeyHex);
 
         // 生成随机数k
-        SM2KeyPair kp = SM2KeyPair.generateKeyPair();
+        SM2KeyPair kp = ephemeral.get();
         BigInteger k = new BigInteger(kp.getPrivateKey(), 16);
 
         // C1 = k * G（取x,y坐标）
@@ -90,6 +95,9 @@ public class SM2Engine {
      * SM2解密（返回字节数组）
      */
     public static byte[] decryptToBytes(String cipherHex, String privateKeyHex, int cipherMode) {
+        if (cipherHex == null || cipherHex.length() < 192 || !Hex.isByteHex(cipherHex)) {
+            return new byte[0];
+        }
         BigInteger d = new BigInteger(privateKeyHex, 16);
 
         // 解析C1, C2, C3
@@ -109,7 +117,7 @@ public class SM2Engine {
         ECPoint c1 = curve.decodePoint("04" + c1Hex);
 
         if (c1 == null || !curve.isOnCurve(c1)) {
-            throw new IllegalArgumentException("Invalid cipher text");
+            return new byte[0];
         }
 
         // 计算 (x2, y2) = d * C1
@@ -137,8 +145,8 @@ public class SM2Engine {
         System.arraycopy(y2Bytes, 0, c3Data, x2Bytes.length + M.length, y2Bytes.length);
         byte[] checkC3 = digest.digest(c3Data);
 
-        if (!Hex.encode(checkC3).equalsIgnoreCase(c3Hex)) {
-            throw new IllegalArgumentException("Decryption failed: MAC check failed");
+        if (!MessageDigest.isEqual(checkC3, Hex.decode(c3Hex))) {
+            return new byte[0];
         }
 
         return M;

@@ -1,226 +1,222 @@
 package com.antherd.smcrypto.sm2;
 
-import com.antherd.smcrypto.NashornProvider;
-import com.antherd.smcrypto.Provider;
+import com.antherd.smcrypto.core.Bytes;
+import com.antherd.smcrypto.core.ECCurve;
+import com.antherd.smcrypto.core.SM2Engine;
+import com.antherd.smcrypto.core.SM2KeyPair;
+import com.antherd.smcrypto.core.SM2Signature;
 
-import javax.script.*;
-import java.util.HashMap;
+import javax.script.ScriptException;
+import java.math.BigInteger;
+import java.security.SecureRandom;
+import java.util.Deque;
+import java.util.List;
+import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.Map;
+import java.util.Queue;
 
-/**
- * @author geyiwei
- */
 public class Sm2 {
-    public static final int MODE_C1C3C2 = 0;
-    public static final int MODE_C1C2C3 = 1;
+    public static final int MODE_C1C2C3 = 0;
+    public static final int MODE_C1C3C2 = 1;
 
-    static {
-        NashornProvider.printNonNashorn();
-    }
-    private static Invocable invocable = null;
+    /** Java equivalent of the npm nextBytes(array) interface. */
+    @FunctionalInterface
+    public interface RandomBytes { void nextBytes(byte[] array); }
 
-    static {
-        try {
-            invocable = (Invocable) Provider.getJavaScriptEngine(Provider.SM2_CLASSPATH_RESOURCE_PATH);
-        } catch (ScriptException e) {
-            e.printStackTrace();
-        }
+    public static Keypair generateKeyPairHex() throws ScriptException { return keypair(SM2KeyPair.generateKeyPair()); }
+
+    public static Keypair generateKeyPairHex(String value) throws ScriptException {
+        return generateKeyPairHex(value, 10);
     }
 
-    /**
-     * 生成密钥对：publicKey = privateKey * G
-     *
-     * @return 公私钥对
-     * @throws ScriptException Scripting通用异常
-     */
-    public static Keypair generateKeyPairHex() throws ScriptException {
-        Bindings bindings = null;
-        try {
-            bindings = (Bindings) invocable.invokeFunction("generateKeyPairHex");
-        } catch (NoSuchMethodException e) {
-            e.printStackTrace();
-        }
-        return new Keypair((String) bindings.get("privateKey"), (String) bindings.get("publicKey"));
+    public static Keypair generateKeyPairHex(String value, int radix) throws ScriptException {
+        if (value == null || value.isEmpty()) return generateKeyPairHex();
+        return keypair(SM2KeyPair.fromSeed(new BigInteger(value, radix)));
     }
 
-    /**
-     * 加密
-     *
-     * @param msg        明文
-     * @param publicKey  公钥
-     * @param cipherMode 1 - C1C3C2，0 - C1C2C3
-     * @return 密文
-     * @throws ScriptException Scripting通用异常
-     */
-    public static String doEncrypt(String msg, String publicKey, int cipherMode) throws ScriptException {
-        if (msg == null || msg.trim().isEmpty()) {
-            return "";
-        }
-        String encryptMsg = null;
-        try {
-            Object[] param = new Object[]{msg, publicKey, cipherMode};
-            encryptMsg = (String) invocable.invokeFunction("doEncrypt", param);
-        } catch (NoSuchMethodException e) {
-            e.printStackTrace();
-        }
-        return encryptMsg;
+    public static Keypair generateKeyPairHex(Object bytes) {
+        byte[] seed = Bytes.array(bytes);
+        return keypair(SM2KeyPair.fromSeed(seed.length == 0 ? BigInteger.ZERO : new BigInteger(seed)));
     }
 
-    /**
-     * 加密 cipherMode = 1
-     *
-     * @param msg       明文
-     * @param publicKey 公钥
-     * @return 密文
-     * @throws ScriptException Scripting通用异常
-     */
-    public static String doEncrypt(String msg, String publicKey) throws ScriptException {
-        return doEncrypt(msg, publicKey, MODE_C1C2C3);
+    public static Keypair generateKeyPairHex(int bits, RandomBytes random) {
+        if (bits == 0) return keypair(SM2KeyPair.generateKeyPair());
+        return keypair(SM2KeyPair.fromSeed(randomInteger(bits, random)));
     }
 
-    /**
-     * 解密
-     *
-     * @param encryptData 密文
-     * @param privateKey  私钥
-     * @param cipherMode  1 - C1C3C2，0 - C1C2C3
-     * @return 明文
-     * @throws ScriptException Scripting通用异常
-     */
-    public static String doDecrypt(String encryptData, String privateKey, int cipherMode) throws ScriptException {
-        if (encryptData == null || encryptData.trim().isEmpty()) {
-            return "";
-        }
-        String msg = null;
-        try {
-            Object[] param = new Object[]{encryptData, privateKey, cipherMode};
-            msg = (String) invocable.invokeFunction("doDecrypt", param);
-        } catch (NoSuchMethodException e) {
-            e.printStackTrace();
-        }
-        return msg;
+    public static Keypair generateKeyPairHex(int bits, SecureRandom random) {
+        return generateKeyPairHex(bits, random::nextBytes);
     }
 
-    /**
-     * 解密 cipherMode = 1
-     *
-     * @param encryptData 密文
-     * @param privateKey  私钥
-     * @return 明文
-     * @throws ScriptException Scripting通用异常
-     */
-    public static String doDecrypt(String encryptData, String privateKey) throws ScriptException {
-        return doDecrypt(encryptData, privateKey, MODE_C1C2C3);
+    public static Keypair generateKeyPairHex(int bits, int certainty, RandomBytes random) {
+        if (bits == 0) return keypair(SM2KeyPair.generateKeyPair());
+        if (bits < 2) return keypair(SM2KeyPair.fromSeed(BigInteger.ONE));
+        BigInteger value = randomInteger(bits, random).setBit(bits - 1).setBit(0);
+        while (!jsbnProbablePrime(value, certainty)) {
+            value = value.add(BigInteger.valueOf(2));
+            if (value.bitLength() > bits) value = value.subtract(BigInteger.ONE.shiftLeft(bits - 1));
+        }
+        return keypair(SM2KeyPair.fromSeed(value));
     }
 
-    /**
-     * 签名
-     *
-     * @param msg              明文
-     * @param publicKey        公钥
-     * @param signatureOptions 签名配置
-     * @return 签名
-     * @throws ScriptException Scripting通用异常
-     */
-    public static String doSignature(String msg, String publicKey, SignatureOptions signatureOptions) throws ScriptException {
-        String signature = null;
-        try {
-            signature = (String) invocable.invokeFunction("doSignature", msg, publicKey, getOptionsMap(signatureOptions));
-        } catch (NoSuchMethodException e) {
-            e.printStackTrace();
-        }
-        return signature;
+    public static Keypair generateKeyPairHex(int bits, int certainty, SecureRandom random) {
+        return generateKeyPairHex(bits, certainty, random::nextBytes);
     }
 
-    /**
-     * 签名
-     *
-     * @param msg       明文
-     * @param publicKey 公钥
-     * @return 签名
-     * @throws ScriptException Scripting通用异常
-     */
-    public static String doSignature(String msg, String publicKey) throws ScriptException {
-        return doSignature(msg, publicKey, null);
+    // jsbn tries all primes up to 997 before choosing Miller-Rabin witnesses from that same table.
+    private static class PrimeTest {
+        static final List<BigInteger> SMALL = smallPrimes();
+        static final SecureRandom RANDOM = new SecureRandom();
+
+        private static List<BigInteger> smallPrimes() {
+            List<BigInteger> primes = new ArrayList<>();
+            boolean[] composite = new boolean[998];
+            for (int i = 2; i < composite.length; i++) {
+                if (composite[i]) continue;
+                primes.add(BigInteger.valueOf(i));
+                for (int j = i * i; j < composite.length; j += i) composite[j] = true;
+            }
+            return primes;
+        }
     }
 
-    /**
-     * 验签
-     *
-     * @param msg              明文
-     * @param signHex          签名
-     * @param publicKey        公钥
-     * @param signatureOptions 签名配置
-     * @return 验签是否通过
-     * @throws ScriptException Scripting通用异常
-     */
-    public static boolean doVerifySignature(String msg, String signHex, String publicKey, SignatureOptions signatureOptions) throws ScriptException {
-        boolean result = false;
-        try {
-            result = (boolean) invocable.invokeFunction("doVerifySignature", msg, signHex, publicKey, getOptionsMap(signatureOptions));
-        } catch (NoSuchMethodException e) {
-            e.printStackTrace();
+    private static boolean jsbnProbablePrime(BigInteger candidate, int certainty) {
+        for (BigInteger prime : PrimeTest.SMALL) {
+            if (candidate.equals(prime)) return true;
+            if (candidate.mod(prime).signum() == 0) return false;
         }
-        return result;
+        BigInteger minusOne = candidate.subtract(BigInteger.ONE);
+        int shifts = minusOne.getLowestSetBit();
+        BigInteger odd = minusOne.shiftRight(shifts);
+        int rounds = Math.min((certainty + 1) >> 1, PrimeTest.SMALL.size());
+        for (int i = 0; i < rounds; i++) {
+            BigInteger base = PrimeTest.SMALL.get(PrimeTest.RANDOM.nextInt(PrimeTest.SMALL.size()));
+            BigInteger y = base.modPow(odd, candidate);
+            if (y.equals(BigInteger.ONE)) continue;
+            for (int j = 1; j < shifts && !y.equals(minusOne); j++) y = y.multiply(y).mod(candidate);
+            if (!y.equals(minusOne)) return false;
+        }
+        return true;
     }
 
-    /**
-     * 验签
-     *
-     * @param msg       明文
-     * @param signHex   签名
-     * @param publicKey 公钥
-     * @return 验签是否通过
-     * @throws ScriptException Scripting通用异常
-     */
-    public static boolean doVerifySignature(String msg, String signHex, String publicKey) throws ScriptException {
-        return doVerifySignature(msg, signHex, publicKey, null);
+    private static BigInteger randomInteger(int bits, RandomBytes random) {
+        if (bits < 0) throw new IllegalArgumentException("Negative bit length");
+        byte[] bytes = new byte[bits / 8 + 1];
+        random.nextBytes(bytes);
+        bytes[0] &= (byte) ((1 << (bits % 8)) - 1);
+        return new BigInteger(1, bytes);
     }
 
-    /**
-     * 若签名配置中为默认值， js调用时不添加此参数
-     *
-     * @param signatureOptions 签名配置
-     * @return 签名配置Map
-     */
-    private static Map<String, Object> getOptionsMap(SignatureOptions signatureOptions) {
-        Map<String, Object> options = new HashMap<>(6);
-        if (signatureOptions == null) {
-            return options;
-        }
-        if (signatureOptions.getPointPool() != null && signatureOptions.getPointPool().size() == 4) {
-            options.put("pointPool", signatureOptions.getPointPool());
-        }
-        if (signatureOptions.isDer()) {
-            options.put("der", signatureOptions.isDer());
-        }
-        if (signatureOptions.isHash()) {
-            options.put("hash", signatureOptions.isHash());
-        }
-        String publicKey = signatureOptions.getPublicKey();
-        if (publicKey != null && !"".equals(publicKey.trim())) {
-            options.put("publicKey", publicKey);
-        }
-        String userId = signatureOptions.getUserId();
-        if (userId != null && !"".equals(userId.trim())) {
-            options.put("userId", userId);
-        }
-        return options;
+    private static Keypair keypair(SM2KeyPair pair) {
+        return new Keypair(pair.getPrivateKey(), pair.getPublicKey());
     }
 
-    /**
-     * 获取椭圆曲线点
-     *
-     * @return 椭圆曲线点
-     */
-    public static Point getPoint() {
-        Point point = null;
-        try {
-            Bindings bindings = (Bindings) invocable.invokeFunction("getPoint");
-            point = new Point((String) bindings.get("privateKey"), (String) bindings.get("publicKey"), (Map<String, Object>) bindings.get("k"), (Map<String, Object>) bindings.get("x1"));
-        } catch (ScriptException | NoSuchMethodException e) {
-            e.printStackTrace();
+    public static String getPublicKeyFromPrivateKey(String privateKey) {
+        return SM2KeyPair.getPublicKeyFromPrivate(privateKey);
+    }
+
+    public static String compressPublicKeyHex(String key) {
+        if (key == null || key.length() != 130) throw new IllegalArgumentException("Invalid public key to compress");
+        // The npm function preserves the original case of x and uses only the parity of y.
+        int last = 0;
+        for (int i = key.length() - 1; i >= 66; i--) {
+            char c = key.charAt(i);
+            int digit = c < 128 ? Character.digit(c, 36) : -1;
+            if (digit >= 0) {
+                last = digit;
+                break;
+            }
         }
-        return point;
+        return ((last & 1) == 0 ? "02" : "03") + key.substring(2, 66);
+    }
+
+    public static boolean verifyPublicKey(String publicKey) { return SM2KeyPair.verifyPublicKey(publicKey); }
+
+    public static boolean comparePublicKeyHex(String first, String second) {
+        if (!verifyPublicKey(first) || !verifyPublicKey(second)) return false;
+        ECCurve curve = SM2KeyPair.SM2Params.getCurve();
+        return curve.decodePoint(first).equals(curve.decodePoint(second));
+    }
+
+    public static Point getPoint() { return SM2Signature.newPoint(); }
+
+    public static String doEncrypt(Object msg, String key, int mode) {
+        return SM2Engine.encrypt(Bytes.message(msg, true), key, mode);
+    }
+
+    public static String doEncrypt(Object msg, String key) { return doEncrypt(msg, key, MODE_C1C3C2); }
+
+    public static String doEncrypt(String msg, String key, int mode) throws ScriptException { return doEncrypt((Object) msg, key, mode); }
+
+    public static String doEncrypt(String msg, String key) throws ScriptException { return doEncrypt((Object) msg, key); }
+
+    public static Object doDecrypt(String data, String key, int mode, Map<String, ?> options) {
+        byte[] bytes = SM2Engine.decryptToBytes(data, key, mode);
+        return options != null && "array".equals(options.get("output")) ? Bytes.unsigned(bytes) : Bytes.strictUtf8(bytes);
+    }
+
+    public static String doDecrypt(String data, String key, int mode) throws ScriptException {
+        return (String) doDecrypt(data, key, mode, null);
+    }
+
+    public static String doDecrypt(String data, String key) throws ScriptException {
+        return doDecrypt(data, key, MODE_C1C3C2);
+    }
+
+    public static String doSignature(Object msg, String key) { return doSignature(msg, key, null); }
+
+    public static String doSignature(Object msg, String key, Object options) {
+        SignatureOptions opts = SignatureOptions.from(options);
+        Object pool = options instanceof Map ? ((Map<?, ?>) options).get("pointPool") : opts.getPointPool();
+        return SM2Signature.signBytes(Bytes.message(msg, true), key, opts.getPublicKey(), opts.getUserId(),
+                opts.isHash(), opts.isDer(), () -> popPoint(pool));
+    }
+
+    private static Point popPoint(Object pool) {
+        Object point = null;
+        if (pool != null) {
+            synchronized (pool) {
+                if (pool instanceof Deque) {
+                    point = ((Deque<?>) pool).pollLast();
+                } else if (pool instanceof List) {
+                    List<?> list = (List<?>) pool;
+                    if (!list.isEmpty()) point = list.remove(list.size() - 1);
+                } else {
+                    Iterator<?> tail = ((Queue<?>) pool).iterator();
+                    while (tail.hasNext()) point = tail.next();
+                    if (point != null) tail.remove();
+                }
+            }
+        }
+        if (point == null) return getPoint();
+        if (point instanceof Point) return (Point) point;
+        Map<?, ?> map = (Map<?, ?>) point;
+        return new Point((String) map.get("privateKey"), (String) map.get("publicKey"),
+                (BigInteger) map.get("k"), (BigInteger) map.get("x1"));
+    }
+
+    public static String doSignature(String msg, String key) throws ScriptException { return doSignature((Object) msg, key); }
+
+    public static String doSignature(String msg, String key, SignatureOptions opts) throws ScriptException {
+        return doSignature((Object) msg, key, opts);
+    }
+
+    public static boolean doVerifySignature(Object msg, String signature, String key) {
+        return doVerifySignature(msg, signature, key, null);
+    }
+
+    public static boolean doVerifySignature(Object msg, String signature, String key, Object options) {
+        if (!verifyPublicKey(key)) return false;
+        SignatureOptions opts = SignatureOptions.from(options);
+        return SM2Signature.verifyBytes(Bytes.message(msg, true), signature, key, opts.getUserId(), opts.isHash(), opts.isDer());
+    }
+
+    public static boolean doVerifySignature(String msg, String signature, String key) throws ScriptException {
+        return doVerifySignature((Object) msg, signature, key);
+    }
+
+    public static boolean doVerifySignature(String msg, String signature, String key, SignatureOptions opts) throws ScriptException {
+        return doVerifySignature((Object) msg, signature, key, opts);
     }
 }

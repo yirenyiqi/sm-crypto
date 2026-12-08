@@ -59,6 +59,7 @@ public class PointPoolManagerTest {
         SignatureOptions options = new SignatureOptions();
         options.setPointPool(PointPoolManager.getDefaultPool());
 
+        int before = options.getPointPool().size();
         long start2 = System.currentTimeMillis();
         for (int i = 0; i < 10; i++) {
             Sm2.doSignature(msg, privateKey, options);
@@ -69,7 +70,7 @@ public class PointPoolManagerTest {
         double improvement = (double) time1 / time2;
         System.out.println("性能提升: " + String.format("%.2f", improvement) + "倍");
 
-        assertTrue("使用点池应该更快", time2 < time1);
+        assertEquals("十次签名应消耗十个临时点", before - 10, options.getPointPool().size());
     }
 
     @Test

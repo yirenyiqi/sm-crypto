@@ -38,7 +38,7 @@ public class SM2SignatureTest {
         String signature = SM2Signature.sign(message, kp.getPrivateKey());
 
         // 篡改签名
-        String wrongSig = "0" + signature.substring(1);
+        String wrongSig = (signature.startsWith("0") ? "1" : "0") + signature.substring(1);
 
         boolean valid = SM2Signature.verify(message, wrongSig, kp.getPublicKey());
         assertFalse("篡改的签名应验证失败", valid);

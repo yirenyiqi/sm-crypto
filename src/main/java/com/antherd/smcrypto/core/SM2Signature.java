@@ -1,224 +1,134 @@
 package com.antherd.smcrypto.core;
 
+import com.antherd.smcrypto.sm2.Point;
 import java.math.BigInteger;
-import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
+import java.util.Arrays;
+import java.util.function.Supplier;
 
-/**
- * SM2签名验签
- *
- * @author geyiwei
- */
 public class SM2Signature {
+    private static final BigInteger N = SM2KeyPair.SM2Params.N;
     private static final String DEFAULT_USER_ID = "1234567812345678";
 
-    /**
-     * SM2签名
-     *
-     * @param message 消息
-     * @param privateKeyHex 私钥
-     * @return 签名（r||s，128位16进制）
-     */
     public static String sign(String message, String privateKeyHex) {
         return sign(message, privateKeyHex, null, DEFAULT_USER_ID, false);
     }
 
-    /**
-     * SM2签名（完整参数）
-     *
-     * @param message 消息
-     * @param privateKeyHex 私钥
-     * @param publicKeyHex 公钥（可选，为null则从私钥计算）
-     * @param userId 用户ID
-     * @param hashMessage 是否对消息进行SM3杂凑
-     * @return 签名
-     */
-    public static String sign(String message, String privateKeyHex, String publicKeyHex,
-                             String userId, boolean hashMessage) {
-        byte[] msgBytes = message.getBytes(StandardCharsets.UTF_8);
-        return signBytes(msgBytes, privateKeyHex, publicKeyHex, userId, hashMessage);
+    public static String sign(String message, String privateKeyHex, String publicKeyHex, String userId, boolean hash) {
+        return signBytes(Bytes.message(message, true), privateKeyHex, publicKeyHex, userId, hash);
     }
 
-    /**
-     * SM2签名（字节数组）
-     */
-    public static String signBytes(byte[] message, String privateKeyHex, String publicKeyHex,
-                                   String userId, boolean hashMessage) {
-        BigInteger d = new BigInteger(privateKeyHex, 16);
-        BigInteger n = SM2KeyPair.SM2Params.N;
+    public static String signBytes(byte[] message, String privateKeyHex, String publicKeyHex, String userId, boolean hash) {
+        return signBytes(message, privateKeyHex, publicKeyHex, userId, hash, false, SM2Signature::newPoint);
+    }
 
-        // 计算公钥
-        if (publicKeyHex == null) {
+    public static Point newPoint() {
+        SM2KeyPair pair = SM2KeyPair.generateKeyPair();
+        return new Point(pair.getPrivateKey(), pair.getPublicKey(), new BigInteger(pair.getPrivateKey(), 16),
+                new BigInteger(pair.getPublicKey().substring(2, 66), 16));
+    }
+
+    public static String signBytes(byte[] message, String privateKeyHex, String publicKeyHex, String userId,
+                                   boolean hash, boolean der, Supplier<Point> points) {
+        BigInteger d = new BigInteger(privateKeyHex, 16);
+        if (hash && (publicKeyHex == null || publicKeyHex.isEmpty())) {
             publicKeyHex = SM2KeyPair.getPublicKeyFromPrivate(privateKeyHex);
         }
-
-        // 计算消息摘要e
-        byte[] eBytes;
-        if (hashMessage) {
-            eBytes = getZ(publicKeyHex, userId);
-            SM3Digest digest = new SM3Digest();
-            byte[] combined = new byte[eBytes.length + message.length];
-            System.arraycopy(eBytes, 0, combined, 0, eBytes.length);
-            System.arraycopy(message, 0, combined, eBytes.length, message.length);
-            eBytes = digest.digest(combined);
-        } else {
-            eBytes = message;
+        BigInteger e = representative(message, publicKeyHex, userId, hash);
+        BigInteger inverse = d.add(BigInteger.ONE).modInverse(N);
+        while (true) {
+            Point point = points.get();
+            BigInteger k = point.getK();
+            BigInteger r = e.add(point.getX1()).mod(N);
+            if (r.signum() == 0 || r.add(k).equals(N)) continue;
+            BigInteger s = inverse.multiply(k.subtract(r.multiply(d))).mod(N);
+            if (s.signum() != 0) return der ? encodeDer(r, s) : fixed(r) + fixed(s);
         }
+    }
 
-        BigInteger e = new BigInteger(1, eBytes);
+    public static boolean verify(String message, String signature, String key) {
+        return verify(message, signature, key, DEFAULT_USER_ID, false);
+    }
 
-        // 生成随机数k并计算签名
+    public static boolean verify(String message, String signature, String key, String userId, boolean hash) {
+        return verifyBytes(Bytes.message(message, true), signature, key, userId, hash);
+    }
+
+    public static boolean verifyBytes(byte[] message, String signature, String key, String userId, boolean hash) {
+        return verifyBytes(message, signature, key, userId, hash, false);
+    }
+
+    public static boolean verifyBytes(byte[] message, String signature, String key, String userId,
+                                      boolean hash, boolean der) {
+        if (!SM2KeyPair.verifyPublicKey(key) || !Hex.isByteHex(signature)) return false;
         BigInteger r, s;
-        SecureRandom random = new SecureRandom();
-
-        do {
-            BigInteger k;
-            ECPoint kG;
-
-            do {
-                // 生成随机数k ∈ [1, n-1]
-                do {
-                    k = new BigInteger(n.bitLength(), random);
-                } while (k.compareTo(BigInteger.ONE) < 0 || k.compareTo(n) >= 0);
-
-                // 计算(x1, y1) = k * G
-                kG = SM2KeyPair.SM2Params.getG().multiply(k);
-                BigInteger x1 = kG.getX().toBigInteger();
-
-                // r = (e + x1) mod n
-                r = e.add(x1).mod(n);
-
-            } while (r.equals(BigInteger.ZERO) || r.add(k).equals(n));
-
-            // s = (d + 1)^-1 * (k - r * d) mod n
-            BigInteger dPlus1Inv = d.add(BigInteger.ONE).modInverse(n);
-            s = dPlus1Inv.multiply(k.subtract(r.multiply(d))).mod(n);
-
-        } while (s.equals(BigInteger.ZERO));
-
-        return Hex.leftPad(r.toString(16), 64) + Hex.leftPad(s.toString(16), 64);
-    }
-
-    /**
-     * SM2验签
-     */
-    public static boolean verify(String message, String signatureHex, String publicKeyHex) {
-        return verify(message, signatureHex, publicKeyHex, DEFAULT_USER_ID, false);
-    }
-
-    /**
-     * SM2验签（完整参数）
-     */
-    public static boolean verify(String message, String signatureHex, String publicKeyHex,
-                                String userId, boolean hashMessage) {
-        byte[] msgBytes = message.getBytes(StandardCharsets.UTF_8);
-        return verifyBytes(msgBytes, signatureHex, publicKeyHex, userId, hashMessage);
-    }
-
-    /**
-     * SM2验签（字节数组）
-     */
-    public static boolean verifyBytes(byte[] message, String signatureHex, String publicKeyHex,
-                                     String userId, boolean hashMessage) {
-        // 验证公钥
-        if (!SM2KeyPair.verifyPublicKey(publicKeyHex)) {
-            return false;
-        }
-
-        // 解析签名
-        if (signatureHex.length() != 128) {
-            return false;
-        }
-
-        BigInteger r = new BigInteger(signatureHex.substring(0, 64), 16);
-        BigInteger s = new BigInteger(signatureHex.substring(64), 16);
-
-        BigInteger n = SM2KeyPair.SM2Params.N;
-        BigInteger nSubOne = n.subtract(BigInteger.ONE);
-
-        // 验证r, s ∈ [1, n-1]
-        if (r.compareTo(BigInteger.ONE) < 0 || r.compareTo(nSubOne) > 0) {
-            return false;
-        }
-        if (s.compareTo(BigInteger.ONE) < 0 || s.compareTo(nSubOne) > 0) {
-            return false;
-        }
-
-        // 计算消息摘要e
-        byte[] eBytes;
-        if (hashMessage) {
-            eBytes = getZ(publicKeyHex, userId);
-            SM3Digest digest = new SM3Digest();
-            byte[] combined = new byte[eBytes.length + message.length];
-            System.arraycopy(eBytes, 0, combined, 0, eBytes.length);
-            System.arraycopy(message, 0, combined, eBytes.length, message.length);
-            eBytes = digest.digest(combined);
+        if (der) {
+            BigInteger[] pair = decodeDer(signature);
+            if (pair == null) return false;
+            r = pair[0];
+            s = pair[1];
         } else {
-            eBytes = message;
+            if (signature.length() != 128) return false;
+            r = new BigInteger(signature.substring(0, 64), 16);
+            s = new BigInteger(signature.substring(64), 16);
         }
-
-        BigInteger e = new BigInteger(1, eBytes);
-
-        // t = (r + s) mod n
-        BigInteger t = r.add(s).mod(n);
-        if (t.equals(BigInteger.ZERO)) {
-            return false;
-        }
-
-        // (x1, y1) = s*G + t*PA
-        ECCurve curve = SM2KeyPair.SM2Params.getCurve();
-        ECPoint PA = curve.decodePoint(publicKeyHex);
-
-        ECPoint sG = SM2KeyPair.SM2Params.getG().multiply(s);
-        ECPoint tPA = PA.multiply(t);
-        ECPoint result = sG.add(tPA);
-
-        BigInteger x1 = result.getX().toBigInteger();
-
-        // R = (e + x1) mod n
-        BigInteger R = e.add(x1).mod(n);
-
-        return r.equals(R);
+        if (r.signum() <= 0 || r.compareTo(N) >= 0 || s.signum() <= 0 || s.compareTo(N) >= 0) return false;
+        BigInteger t = r.add(s).mod(N);
+        if (t.signum() == 0) return false;
+        ECPoint pub = SM2KeyPair.SM2Params.getCurve().decodePoint(key);
+        ECPoint result = SM2KeyPair.SM2Params.getG().multiply(s).add(pub.multiply(t));
+        if (result.isInfinity()) return false;
+        BigInteger e = representative(message, key, userId, hash);
+        return e.add(result.getX().toBigInteger()).mod(N).equals(r);
     }
 
-    /**
-     * 计算Z = SM3(ENTL || ID || a || b || xG || yG || xA || yA)
-     */
-    private static byte[] getZ(String publicKeyHex, String userId) {
-        if (userId == null || userId.isEmpty()) {
-            userId = DEFAULT_USER_ID;
-        }
-
-        byte[] idBytes = userId.getBytes(StandardCharsets.UTF_8);
-        int entl = idBytes.length * 8;
-
-        ECCurve curve = SM2KeyPair.SM2Params.getCurve();
-        BigInteger a = curve.getA().toBigInteger();
-        BigInteger b = curve.getB().toBigInteger();
-        BigInteger gx = SM2KeyPair.SM2Params.GX;
-        BigInteger gy = SM2KeyPair.SM2Params.GY;
-
-        // 解析公钥
-        String px, py;
-        if (publicKeyHex.length() == 130) {
-            px = publicKeyHex.substring(2, 66);
-            py = publicKeyHex.substring(66);
+    private static BigInteger representative(byte[] message, String key, String userId, boolean hash) {
+        if (!hash) return new BigInteger(1, message);
+        byte[] id = Bytes.message(userId == null ? DEFAULT_USER_ID : userId, true);
+        String xy;
+        if (key.length() == 128) {
+            xy = key;
         } else {
-            ECPoint point = curve.decodePoint(publicKeyHex);
-            px = Hex.leftPad(point.getX().toBigInteger().toString(16), 64);
-            py = Hex.leftPad(point.getY().toBigInteger().toString(16), 64);
+            ECPoint p = SM2KeyPair.SM2Params.getCurve().decodePoint(key);
+            if (p == null || p.isInfinity()) throw new IllegalArgumentException("Invalid public key");
+            xy = fixed(p.getX().toBigInteger()) + fixed(p.getY().toBigInteger());
         }
-
-        // 拼接数据
-        String hexData = String.format("%04x", entl)
-                       + Hex.encode(idBytes)
-                       + Hex.leftPad(a.toString(16), 64)
-                       + Hex.leftPad(b.toString(16), 64)
-                       + Hex.leftPad(gx.toString(16), 64)
-                       + Hex.leftPad(gy.toString(16), 64)
-                       + px + py;
-
+        String params = fixed(SM2KeyPair.SM2Params.A) + fixed(SM2KeyPair.SM2Params.B)
+                + fixed(SM2KeyPair.SM2Params.GX) + fixed(SM2KeyPair.SM2Params.GY);
+        String entl = Hex.leftPad(Integer.toHexString((id.length * 8) & 65535), 4);
         SM3Digest digest = new SM3Digest();
-        return digest.digest(Hex.decode(hexData));
+        byte[] z = digest.digest(Hex.decode(entl + Hex.encode(id) + params + xy));
+        byte[] combined = Arrays.copyOf(z, z.length + message.length);
+        System.arraycopy(message, 0, combined, z.length, message.length);
+        return new BigInteger(1, digest.digest(combined));
+    }
+
+    private static String fixed(BigInteger n) { return Hex.leftPad(n.toString(16), 64); }
+
+    private static String encodeDer(BigInteger r, BigInteger s) {
+        String body = integerDer(r) + integerDer(s);
+        return "30" + Hex.leftPad(Integer.toHexString(body.length() / 2), 2) + body;
+    }
+
+    private static String integerDer(BigInteger value) {
+        byte[] bytes = value.toByteArray();
+        return "02" + Hex.leftPad(Integer.toHexString(bytes.length), 2) + Hex.encode(bytes);
+    }
+
+    private static BigInteger[] decodeDer(String signature) {
+        // Two positive scalars, each at most 32 bytes plus a sign byte. All lengths use short form.
+        if (signature.length() < 16 || signature.length() > 144) return null;
+        byte[] bytes = Hex.decode(signature);
+        if (bytes[0] != 0x30 || bytes[1] != bytes.length - 2) return null;
+        BigInteger[] pair = new BigInteger[2];
+        int pos = 2;
+        for (int i = 0; i < pair.length; i++) {
+            if (pos + 2 > bytes.length || bytes[pos++] != 2) return null;
+            int size = bytes[pos++] & 255;
+            if (size < 1 || size > 33 || pos + size > bytes.length || bytes[pos] < 0) return null;
+            if (size > 1 && bytes[pos] == 0 && bytes[pos + 1] >= 0) return null;
+            pair[i] = new BigInteger(Arrays.copyOfRange(bytes, pos, pos + size));
+            pos += size;
+        }
+        return pos == bytes.length ? pair : null;
     }
 }

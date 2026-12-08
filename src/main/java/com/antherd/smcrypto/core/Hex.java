@@ -8,6 +8,19 @@ package com.antherd.smcrypto.core;
 public class Hex {
     private static final char[] HEX_CHARS = "0123456789abcdef".toCharArray();
 
+    static int digit(char c) {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+    }
+
+    public static boolean isByteHex(String s) {
+        if (s == null || s.isEmpty() || (s.length() & 1) != 0) return false;
+        for (int i = 0; i < s.length(); i++) if (digit(s.charAt(i)) < 0) return false;
+        return true;
+    }
+
     /**
      * 字节数组转16进制字符串
      */

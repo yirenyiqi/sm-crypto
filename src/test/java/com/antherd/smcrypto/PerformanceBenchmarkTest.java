@@ -5,7 +5,7 @@ import com.antherd.smcrypto.sm2.Sm2;
 import org.junit.Test;
 
 /**
- * 性能对比测试：纯Java实现 vs JavaScript引擎调用
+ * SM 算法和公开入口的性能测试
  */
 public class PerformanceBenchmarkTest {
 
@@ -73,7 +73,7 @@ public class PerformanceBenchmarkTest {
     }
 
     @Test
-    public void benchmarkSM2SignatureOld() throws Exception {
+    public void benchmarkSM2SignatureWithDefaultHash() throws Exception {
         String msg = "测试消息";
         String privateKey = "9ee0a3ba42e6dd4acbcc9da201c678024bf1670d6eee5567faa2cd9cc9ea989c";
 
@@ -87,10 +87,9 @@ public class PerformanceBenchmarkTest {
         }
         long oldTime = System.currentTimeMillis() - oldStart;
 
-        System.out.println("=== SM2签名性能（旧实现） ===");
-        System.out.println("JavaScript引擎: 100次耗时 " + oldTime + "ms");
+        System.out.println("=== SM2签名性能（公开入口，默认杂凑） ===");
+        System.out.println("Sm2.doSignature: 100次耗时 " + oldTime + "ms");
         System.out.println("平均每次: " + (oldTime * 1.0 / 100) + "ms");
-        System.out.println("注：旧实现通过Nashorn调用JavaScript，存在跨语言开销");
     }
 
     @Test
