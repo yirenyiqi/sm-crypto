@@ -1,6 +1,6 @@
 ## 2.0.0
 
-Maven 坐标为 `top.yryq:sm-crypto:2.0.0`。
+Maven 坐标为 `top.yryq:sm-crypto:2.0.0`，Java 包前缀为 `top.yryq.smcrypto`。
 
 - 原生 Java 8 实现 npm `sm-crypto@0.5.9` 的全部公开 SM2、SM3、SM4 方法。
 - 支持二进制输入、无符号数组输出、HMAC-SM3、SM2 DER 和签名点池。SM2 默认执行 SM3 杂凑。
