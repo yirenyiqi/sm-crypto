@@ -1,5 +1,11 @@
 name: Maven build and npm interoperability
 on:
+  workflow_dispatch:
+    inputs:
+      verify_tag:
+        description: Verify the Maven artifacts already published for this tag
+        required: true
+        type: string
   pull_request:
   push:
     branches: [master]
@@ -16,6 +22,8 @@ jobs:
         java: ['8', '17', '21']
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.verify_tag || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -33,7 +41,7 @@ jobs:
           "$RUNNER_TEMP/apache-maven-3.9.11/bin/mvn" -B -ntp -Pinterop clean verify
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     needs: verify
     runs-on: ubuntu-latest
     permissions:
@@ -41,23 +49,30 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.verify_tag || github.ref }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
           cache: maven
           server-id: github
-      - name: Publish Maven artifacts
+      - name: Publish or verify Maven artifacts
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.verify_tag || github.ref_name }}
         run: |
           version=$(mvn -q help:evaluate -Dexpression=project.version -DforceStdout)
-          test "v$version" = "$GITHUB_REF_NAME"
+          test "v$version" = "$RELEASE_TAG"
           repository="https://maven.pkg.github.com/$GITHUB_REPOSITORY"
-          mvn -B -ntp -Prelease -DskipTests deploy "-DaltDeploymentRepository=github::$repository"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            mvn -B -ntp -Prelease -DskipTests package
+          else
+            mvn -B -ntp -Prelease -DskipTests deploy "-DaltDeploymentRepository=github::$repository"
+          fi
           base="$repository/top/yryq/sm-crypto/$version/sm-crypto-$version"
           for suffix in .jar -sources.jar -javadoc.jar .pom; do
-            curl --fail --silent --show-error --retry 5 --retry-all-errors \
+            curl --location --fail --silent --show-error --retry 5 --retry-all-errors \
               --user "$GITHUB_ACTOR:$GITHUB_TOKEN" "$base$suffix" --output "$RUNNER_TEMP/artifact"
             local_file="target/sm-crypto-$version$suffix"
             if [ "$suffix" = .pom ]; then local_file=pom.xml; fi
