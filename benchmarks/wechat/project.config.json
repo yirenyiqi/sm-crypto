@@ -1,0 +1,12 @@
+{
+  "appid": "",
+  "compileType": "miniprogram",
+  "projectname": "sm-crypto-benchmark",
+  "miniprogramRoot": "./",
+  "libVersion": "3.18.1",
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "minified": false
+  }
+}

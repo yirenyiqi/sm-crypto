@@ -16,6 +16,7 @@ operations = {
 styles = {
     "js": ("JS · Node.js", "#14627C", "o"),
     "mini_node": ("小程序包 · Node.js", "#AB5520", "s"),
+    "mini": ("小程序 · 微信模拟器", "#84458B", "D"),
     "java": ("Java · JVM", "#397338", "^"),
 }
 samples = {}
@@ -36,7 +37,7 @@ for candidate in ("PingFang SC", "Heiti SC", "Noto Sans CJK SC", "Microsoft YaHe
 else:
     raise SystemExit("Install a Simplified Chinese font such as Noto Sans CJK SC.")
 plt.rcParams.update({"font.size": 12, "axes.unicode_minus": False})
-fig, axes = plt.subplots(2, 1, figsize=(9, 7.2), facecolor="white")
+fig, axes = plt.subplots(2, 1, figsize=(10, 7.2), facecolor="white")
 fig.subplots_adjust(left=.245, right=.96, top=.82, bottom=.11, hspace=.80)
 fig.text(.055, .953, "SM2、SM3 与 SM4 单次调用耗时", weight="bold", size=20, color="#172B38")
 handles = []

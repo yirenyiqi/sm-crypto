@@ -1,6 +1,6 @@
 'use strict'
 
-// Both published JS libraries run the same cases with a monotonic clock in ms.
+// Node.js and the WeChat AppService use the same cases and a monotonic clock in ms.
 function workload({sm2, sm3, sm4}, f, now) {
   const short = '0123456789abcdef'.repeat(4)
   const bulk = '0123456789abcdef'.repeat(256)
