@@ -2,6 +2,8 @@
 
 JDK 8 及以上可用的原生 Java 国密库。公开入口对照 npm 发布包 `sm-crypto@0.5.9`，包含 SM2 加解密与签名、SM3 摘要与 HMAC、SM4 ECB 与 CBC。运行时只依赖 JDK。Node.js 用于构建时的互操作测试。
 
+相关实现可查看 [JS 版（JuneAndGreen/sm-crypto）](https://github.com/JuneAndGreen/sm-crypto) 和 [微信小程序版（wechat-miniprogram/sm-crypto）](https://github.com/wechat-miniprogram/sm-crypto)。
+
 ## Maven
 
 ```xml
@@ -22,6 +24,27 @@ JDK 8 及以上可用的原生 Java 国密库。公开入口对照 npm 发布包
     </repository>
 </repositories>
 ```
+
+## 三版性能对比
+
+2026-12-08 在同一台 Apple M4 Pro（macOS 27.2.1，arm64）上依次运行三个发布包。JS 版 `sm-crypto@0.5.9` 和微信小程序包 `miniprogram-sm-crypto@0.4.0` 都使用 Node.js 24.14.0，Java 版使用 Maven Central 的 `top.yryq:sm-crypto:2.0.0` 和 JDK 21.0.5。小程序列衡量该 npm 包在 Node.js 中的执行耗时。微信模拟器和手机真机耗时未测量。
+
+![三个版本的单次调用耗时。上图比较 64 字节消息的四项 SM2 操作，下图比较 4 KiB 消息的摘要和 SM4-CBC；各点的精确数值见下表。](benchmarks/latency.png)
+
+| 操作 | 输入 | JS · Node.js | 小程序包 · Node.js | Java · JVM |
+| --- | --- | ---: | ---: | ---: |
+| SM2 加密 | 64 B | 9.66 ms | 9.20 ms | 2.02 ms |
+| SM2 解密 | 64 B | 4.83 ms | 4.58 ms | 0.99 ms |
+| SM2 签名 | 64 B | 4.90 ms | 4.71 ms | 1.03 ms |
+| SM2 验签 | 64 B | 9.55 ms | 9.19 ms | 1.94 ms |
+| SM3 摘要 | 4 KiB | 49.81 μs | 47.45 μs | 13.21 μs |
+| HMAC-SM3 | 4 KiB | 63.31 μs | 52.34 μs | 14.17 μs |
+| SM4-CBC 加密 | 4 KiB | 155.16 μs | 148.47 μs | 48.49 μs |
+| SM4-CBC 解密 | 4 KiB | 230.04 μs | 223.14 μs | 109.33 μs |
+
+各项均为单线程公开 API 调用。每项预热至少 1 秒，再测 7 轮，每轮至少 350 毫秒。表中为各轮平均单次耗时的中位数，图中横线为第 25–75 百分位。SM2 的解密和验签输入在计时前生成，签名显式启用杂凑并提供公钥，加密和签名均在计时内生成临时点。SM4 使用 CBC 与 PKCS#7，包含字符串与十六进制的编解码。在这台机器上，64 B 的 SM2 加密从 JS 的 9.66 ms 降到 Java 的 2.02 ms，而 4 KiB 的 SM4-CBC 解密差距较小（230.04 μs 与 109.33 μs）。
+
+[复现命令与测试口径](benchmarks/README.md) · [查看逐轮原始数据（CSV）](benchmarks/samples.csv)
 
 ## SM2
 
@@ -98,4 +121,4 @@ mvn -Pinterop clean verify
 mvn -Pinterop,release,central clean deploy
 ```
 
-方法签名、可选参数和对照测试范围见 [INTEROP.md](INTEROP.md)。上游 JS 源码来自 [JuneAndGreen/sm-crypto](https://github.com/JuneAndGreen/sm-crypto)。
+方法签名、可选参数和对照测试范围见 [INTEROP.md](INTEROP.md)。
