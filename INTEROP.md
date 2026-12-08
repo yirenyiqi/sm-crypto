@@ -32,6 +32,8 @@ SM3 和 SM4 对照包括空输入、空格、中文、补充平面 Unicode、含
 
 ## 从历史 Java 版本升级
 
+- 新坐标是 `top.yryq:sm-crypto:2.0.0`。将调用代码中原有的 `com.antherd.smcrypto` import 前缀替换为 `top.yryq.smcrypto`。
+
 - 默认 SM2 签名包含用户身份及 SM3 杂凑。验签旧系统的数据时，请采用签名时实际使用的 `hash` 和 `userId`。
 - `MODE_C1C2C3` 现为 0，`MODE_C1C3C2` 现为 1。Java 编译器会内联整数常量，升级后应重新编译调用方并确认原数据的布局。
 - `Point.getK()` 和 `getX1()` 返回 `BigInteger`。直接使用旧脚本引擎类或 Nashorn 风格点对象的调用方应迁移到公开的原生方法。

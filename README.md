@@ -26,8 +26,8 @@ JDK 8 及以上可用的原生 Java 国密库。公开入口对照 npm 发布包
 ## SM2
 
 ```java
-import com.antherd.smcrypto.sm2.Keypair;
-import com.antherd.smcrypto.sm2.Sm2;
+import top.yryq.smcrypto.sm2.Keypair;
+import top.yryq.smcrypto.sm2.Sm2;
 import java.util.Collections;
 
 Keypair pair = Sm2.generateKeyPairHex();
@@ -61,8 +61,8 @@ boolean ok = Sm2.doVerifySignature("消息", derSignature, publicKey, options);
 ## SM3 和 SM4
 
 ```java
-import com.antherd.smcrypto.sm3.Sm3;
-import com.antherd.smcrypto.sm4.Sm4;
+import top.yryq.smcrypto.sm3.Sm3;
+import top.yryq.smcrypto.sm4.Sm4;
 import java.util.*;
 
 String digest = Sm3.sm3("abc");
